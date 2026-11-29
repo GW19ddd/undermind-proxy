@@ -22,7 +22,7 @@ Both components share one `token.json`. Only the stdio proxy is required at runt
 ### Ubuntu / Debian (amd64)
 
 ```bash
-sudo dpkg -i undermind-proxy_1.0.1_amd64.deb
+sudo dpkg -i undermind-proxy_1.0.2_amd64.deb
 sudo apt-get install -f          # resolves any missing dependencies
 ```
 
@@ -117,6 +117,7 @@ The access token expires in ~1 hour and is refreshed automatically. The refresh 
 - **`redirect_uri mismatch`** — undermind rejected the local callback. Use the manual copy-paste flow above.
 - **Client says "needs authentication" after a few days** — the refresh token expired. Start the desktop manager and use **一键授权** or **自动重授权**.
 - **Multiple desktop managers competing for port 8800** — run only one instance; the manager has single-instance protection on Windows.
+- **Icon click crashes instantly / app quits before showing the UI** — this happens when launched from a Snap app (e.g. VS Code) whose `GTK_PATH`, `GIO_MODULE_DIR` etc. point into `/snap/...`. The installed launcher and the Python source now strip those overrides before loading the tray. If you still see a crash, start it from a plain terminal to capture the error.
 
 ## Build from source
 

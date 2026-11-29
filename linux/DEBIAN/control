@@ -1,9 +1,9 @@
 Package: undermind-proxy
-Version: 1.0.1
+Version: 1.0.2
 Section: utils
 Priority: optional
 Architecture: amd64
-Depends: python3 (>= 3.8), python3-pil, python3-websocket, python3-gi, gir1.2-appindicator3-0.1, libappindicator3-1
+Depends: python3 (>= 3.8), python3-pil, python3-websocket, python3-gi, python3-xlib, gir1.2-appindicator3-0.1, libappindicator3-1, python3-pip
 Recommends: gnome-shell-extension-appindicator
 Maintainer: GW19ddd <gw19ddd@users.noreply.github.com>
 Homepage: https://github.com/GW19ddd/undermind-proxy
