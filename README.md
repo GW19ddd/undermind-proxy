@@ -22,7 +22,7 @@ Both components share one `token.json`. Only the stdio proxy is required at runt
 ### Ubuntu / Debian (amd64)
 
 ```bash
-sudo dpkg -i undermind-proxy_1.0.0_amd64.deb
+sudo dpkg -i undermind-proxy_1.0.2_amd64.deb
 sudo apt-get install -f          # resolves any missing dependencies
 ```
 
@@ -35,11 +35,15 @@ Installed files:
 | `/usr/lib/undermind-proxy/` | Python sources and logo |
 | `~/.config/undermind-proxy/` | `token.json`, logs, browser profile (per user) |
 
-Launch the manager with `undermind-desktop` (or from the applications menu). If a system tray is unavailable it falls back to a local Web UI at `http://127.0.0.1:8800/`.
+Launch the manager with `undermind-desktop` (or from the applications menu). It sits in the **system tray** as a small icon; closing the management page does **not** quit it — right-click the tray icon and choose "退出" to quit.
+
+On GNOME the AppIndicator extension is required for the tray icon to appear; the package enables it automatically at install time if available. On XFCE/KDE the tray icon works out of the box. If no tray is available at all (e.g. headless), it falls back to a local Web UI at `http://127.0.0.1:8800/` and keeps running in the background.
 
 ### Windows (x86-64)
 
 Unzip `undermind-proxy-windows-x64.zip` into any folder, then double-click `undermind-desktop.exe` (or `start_undermind.bat`). Keep one instance running in the background. Put a shortcut in `shell:startup` if you want it to start on login.
+
+Double-clicking it several times will **not** open multiple windows: a singleton lock ensures only one manager runs per machine, and extra launches exit silently. To quit, right-click the tray icon and choose "退出".
 
 The zip contains:
 
@@ -115,11 +119,11 @@ The access token expires in ~1 hour and is refreshed automatically. The refresh 
 - **`redirect_uri mismatch`** — undermind rejected the local callback. Use the manual copy-paste flow above.
 - **Client says "needs authentication" after a few days** — the refresh token expired. Start the desktop manager and use **一键授权** or **自动重授权**.
 - **Multiple desktop managers competing for port 8800** — run only one instance; the manager has single-instance protection on Windows.
+- **Icon click crashes instantly / app quits before showing the UI** — this happens when launched from a Snap app (e.g. VS Code) whose `GTK_PATH`, `GIO_MODULE_DIR` etc. point into `/snap/...`. The installed launcher and the Python source now strip those overrides before loading the tray. If you still see a crash, start it from a plain terminal to capture the error.
 
 ## Build from source
 
 ```bash
-
 # Windows exe zip
 python windows/build_zip.py
 ```

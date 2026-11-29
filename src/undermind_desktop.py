@@ -35,6 +35,47 @@ import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+
+def _sanitize_desktop_env():
+    """Drop Snap-injected GTK/GIO overrides inherited from GUI launchers.
+
+    VS Code (snap) exports GTK/GIO paths pointing into /snap/code/... . When the
+    system Python loads pystray/libappindicator with those paths, it mixes Snap
+    and system libstdc++/libpthread and dies with a symbol lookup error before
+    any tray icon or UI can appear.
+    """
+    exact_keys = (
+        "GIO_MODULE_DIR", "GIO_EXTRA_MODULES", "GDK_PIXBUF_MODULE_FILE",
+        "GDK_PIXBUF_MODULEDIR", "GTK_PATH", "GTK_EXE_PREFIX",
+        "GTK_IM_MODULE_FILE", "GSETTINGS_SCHEMA_DIR", "LOCPATH",
+    )
+    for key in exact_keys:
+        value = os.environ.get(key)
+        if value is not None and "/snap/" in value:
+            os.environ.pop(key, None)
+
+    for key in tuple(os.environ):
+        if key.startswith("SNAP_") or key.startswith("GIO_LAUNCHED_DESKTOP_FILE"):
+            os.environ.pop(key, None)
+    os.environ.pop("SNAP", None)
+
+    for key in ("LD_LIBRARY_PATH", "LD_PRELOAD", "XDG_DATA_DIRS",
+                "XDG_CONFIG_DIRS", "PYTHONPATH"):
+        value = os.environ.get(key)
+        if not value:
+            continue
+        parts = value.split(os.pathsep)
+        if not any("/snap/" in part for part in parts):
+            continue
+        kept = [part for part in parts if "/snap/" not in part]
+        if kept:
+            os.environ[key] = os.pathsep.join(kept)
+        else:
+            os.environ.pop(key, None)
+
+
+_sanitize_desktop_env()
+
 # auto_reauth 依赖 websocket-client；缺失时不应导致管理器无法启动。
 try:
     import auto_reauth
@@ -304,8 +345,9 @@ def set_autostart(enable):
             content = (
                 "[Desktop Entry]\nType=Application\nName=Undermind Desktop\n"
                 "Comment=Undermind MCP token manager\n"
-                "Exec=/usr/bin/undermind-desktop\nTerminal=false\n"
+                "Exec=/usr/bin/python3 \"%s\"\nTerminal=false\n"
                 "Categories=Utility;\nX-GNOME-Autostart-enabled=true\n"
+                % EXE_PATH
             )
             with open(entry, "w", encoding="utf-8") as f:
                 f.write(content)
@@ -400,8 +442,13 @@ def _exit(icon=None, item=None):
 
 
 def build_tray():
-    import pystray
-    from pystray import Menu, MenuItem as MI
+    try:
+        import pystray
+        from pystray import Menu, MenuItem as MI
+    except ImportError as e:
+        raise ImportError(
+            "pystray not installed (%s). Install with: pip install pystray" % e
+        )
 
     menu = Menu(
         MI(lambda item: status_text(), action=None, enabled=False),
@@ -444,8 +491,9 @@ code{background:#f4f4f4;padding:2px 6px;border-radius:4px;word-break:break-all}p
   <button class="sec" onclick="refresh()">🔄 刷新 token</button>
 </div>
 <div class="box"><h3>说明</h3>
-<p>本程序常驻托盘（右下角图标），负责管理 undermind 登录凭证 <code>token.json</code>：
-每 30 分钟自动续期；refresh_token 失效时自动弹 Edge 完成重授权（首次需在弹出的窗口登录一次）。</p>
+<p>本程序常驻托盘（右上角/任务栏小图标），负责管理 undermind 登录凭证 <code>token.json</code>：
+每 30 分钟自动续期；refresh_token 失效时自动弹浏览器完成重授权（首次需在弹出的窗口登录一次）。</p>
+<p><b>直接关闭本页面不会退出程序</b>——它会在后台托盘图标继续运行。要彻底退出，请右键托盘图标选「退出」。</p>
 <p>MCP 客户端（WorkBuddy / CodeBuddy / MCPHub / VS Code）通过同目录的
 <code>undermind-mcp.exe</code>(stdio) 接入，共用这份 token。</p>
 <p>token.json：<code>__TOKENFILE__</code></p>
@@ -547,18 +595,67 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# ---------------- 单实例保护（跨进程原子锁） ----------------
+_singleton_handle = None
+
+
+def acquire_singleton():
+    """跨进程原子单实例锁，杜绝「点多次弹出多个实例」。
+    返回 True=本进程是唯一实例；False=已有实例在跑；None=机制不可用，回退端口探测。
+    Windows 用命名互斥体（原子、无竞态）；Unix 用 flock 文件锁。"""
+    global _singleton_handle
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            # use_last_error=True 是必须的：否则 ctypes.get_last_error() 读不到
+            # CreateMutexW 设置的 ERROR_ALREADY_EXISTS，会导致每个进程都误判为首个实例。
+            k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            k32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+            k32.CreateMutexW.restype = wintypes.HANDLE
+            ctypes.set_last_error(0)
+            handle = k32.CreateMutexW(None, True, "Local\\UndermindDesktopSingleton")
+            if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+                if handle:
+                    k32.CloseHandle(handle)
+                return False
+            _singleton_handle = handle  # 持有句柄直到进程退出，防止锁被释放
+            return True
+        except Exception as e:
+            log("singleton mutex unavailable (%s), fallback to port probe" % e)
+            return None
+    try:
+        import fcntl
+        os.makedirs(DATA_DIR, exist_ok=True)
+        lock_path = os.path.join(DATA_DIR, "desktop.lock")
+        fh = open(lock_path, "w")
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _singleton_handle = fh
+        return True
+    except BlockingIOError:
+        return False
+    except Exception as e:
+        log("singleton flock unavailable (%s), fallback to port probe" % e)
+        return None
+
+
 def main():
     global _server, PORT, REDIRECT_URI, _icon
     log("desktop manager starting (tray mode)...")
-    # 单实例保护：若已有实例在跑，直接唤起它的设置页并退出。
-    for p in range(8800, 8810):
-        try:
-            r = urllib.request.urlopen("http://127.0.0.1:%d/status" % p, timeout=1)
-            if r.status == 200:
-                log("existing instance on port %d, exit" % p)
-                sys.exit(0)
-        except Exception:
-            pass
+    # 单实例保护：原子锁优先；锁机制不可用时回退端口探测。
+    sole = acquire_singleton()
+    if sole is False:
+        log("another instance already running, exit silently")
+        sys.exit(0)
+    if sole is None:
+        for p in range(8800, 8810):
+            try:
+                r = urllib.request.urlopen("http://127.0.0.1:%d/status" % p, timeout=1)
+                if r.status == 200:
+                    log("existing instance on port %d, exit" % p)
+                    sys.exit(0)
+            except Exception:
+                pass
     # 绑端口（处理 OAuth 回调 + 设置页）
     _server = None
     for p in range(PORT, PORT + 10):
@@ -586,6 +683,11 @@ def main():
         _icon.run()
     except Exception as e:
         log("tray unavailable (%s), falling back to web UI mode" % e)
+        sys.stderr.write("WARNING: tray icon unavailable (%s).\n" % e)
+        sys.stderr.write("  Linux tray needs: pip install pystray\n")
+        sys.stderr.write("  GNOME also needs: sudo apt install gnome-shell-extension-appindicator\n")
+        sys.stderr.write("  Program keeps running in background (http://127.0.0.1:%d); closing this page will NOT stop it.\n" % PORT)
+        sys.stderr.flush()
         try:
             webbrowser.open("http://127.0.0.1:%d/" % PORT)
         except Exception:
