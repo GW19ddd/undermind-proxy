@@ -8,7 +8,7 @@ OUT="$ROOT/dist"
 # Build in a native Linux temp dir: /mnt/<drive> is mounted with 0777 and
 # dpkg-deb refuses a control directory with those permissions.
 BUILD="${TMPDIR:-/tmp}/undermind-proxy-deb-build"
-VERSION="1.0.0"
+VERSION="1.0.1"
 PKG="$BUILD/undermind-proxy_${VERSION}_amd64"
 DEB="$OUT/undermind-proxy_${VERSION}_amd64.deb"
 

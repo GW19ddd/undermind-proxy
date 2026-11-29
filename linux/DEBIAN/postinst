@@ -1,6 +1,18 @@
 #!/bin/sh
 set -e
 chmod 755 /usr/bin/undermind-mcp /usr/bin/undermind-desktop
+
+# GNOME 默认不显示 AppIndicator 托盘图标：尝试启用扩展；XFCE/KDE 原生支持无需处理。
+if command -v gnome-extensions >/dev/null 2>&1; then
+    ext="appindicatorsupport@rgcjonas.gmail.com"
+    if gnome-extensions list 2>/dev/null | grep -q "$ext"; then
+        gnome-extensions enable "$ext" 2>/dev/null || true
+        echo "Enabled GNOME AppIndicator extension for tray icon." >&2
+    else
+        echo "NOTE: GNOME tray icon needs: sudo apt install gnome-shell-extension-appindicator" >&2
+    fi
+fi
+
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 fi

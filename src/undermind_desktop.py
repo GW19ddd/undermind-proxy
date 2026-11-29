@@ -444,8 +444,9 @@ code{background:#f4f4f4;padding:2px 6px;border-radius:4px;word-break:break-all}p
   <button class="sec" onclick="refresh()">🔄 刷新 token</button>
 </div>
 <div class="box"><h3>说明</h3>
-<p>本程序常驻托盘（右下角图标），负责管理 undermind 登录凭证 <code>token.json</code>：
-每 30 分钟自动续期；refresh_token 失效时自动弹 Edge 完成重授权（首次需在弹出的窗口登录一次）。</p>
+<p>本程序常驻托盘（右上角/任务栏小图标），负责管理 undermind 登录凭证 <code>token.json</code>：
+每 30 分钟自动续期；refresh_token 失效时自动弹浏览器完成重授权（首次需在弹出的窗口登录一次）。</p>
+<p><b>直接关闭本页面不会退出程序</b>——它会在后台托盘图标继续运行。要彻底退出，请右键托盘图标选「退出」。</p>
 <p>MCP 客户端（WorkBuddy / CodeBuddy / MCPHub / VS Code）通过同目录的
 <code>undermind-mcp.exe</code>(stdio) 接入，共用这份 token。</p>
 <p>token.json：<code>__TOKENFILE__</code></p>
@@ -586,6 +587,9 @@ def main():
         _icon.run()
     except Exception as e:
         log("tray unavailable (%s), falling back to web UI mode" % e)
+        log("  Linux tray needs: sudo apt install gir1.2-appindicator3-0.1 libappindicator3-1")
+        log("  GNOME also needs: sudo apt install gnome-shell-extension-appindicator")
+        log("  Program keeps running in background (http://127.0.0.1:%d); closing this page will NOT stop it." % PORT)
         try:
             webbrowser.open("http://127.0.0.1:%d/" % PORT)
         except Exception:
