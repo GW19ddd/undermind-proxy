@@ -22,7 +22,7 @@ Both components share one `token.json`. Only the stdio proxy is required at runt
 ### Ubuntu / Debian (amd64)
 
 ```bash
-sudo dpkg -i undermind-proxy_1.0.1_amd64.deb
+sudo dpkg -i undermind-proxy_1.0.2_amd64.deb
 sudo apt-get install -f          # resolves any missing dependencies
 ```
 
@@ -42,6 +42,8 @@ On GNOME the AppIndicator extension is required for the tray icon to appear; the
 ### Windows (x86-64)
 
 Unzip `undermind-proxy-windows-x64.zip` into any folder, then double-click `undermind-desktop.exe` (or `start_undermind.bat`). Keep one instance running in the background. Put a shortcut in `shell:startup` if you want it to start on login.
+
+Double-clicking it several times will **not** open multiple windows: a singleton lock ensures only one manager runs per machine, and extra launches exit silently. To quit, right-click the tray icon and choose "退出".
 
 The zip contains:
 

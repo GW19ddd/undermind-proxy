@@ -548,18 +548,67 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+# ---------------- 单实例保护（跨进程原子锁） ----------------
+_singleton_handle = None
+
+
+def acquire_singleton():
+    """跨进程原子单实例锁，杜绝「点多次弹出多个实例」。
+    返回 True=本进程是唯一实例；False=已有实例在跑；None=机制不可用，回退端口探测。
+    Windows 用命名互斥体（原子、无竞态）；Unix 用 flock 文件锁。"""
+    global _singleton_handle
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            # use_last_error=True 是必须的：否则 ctypes.get_last_error() 读不到
+            # CreateMutexW 设置的 ERROR_ALREADY_EXISTS，会导致每个进程都误判为首个实例。
+            k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+            k32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+            k32.CreateMutexW.restype = wintypes.HANDLE
+            ctypes.set_last_error(0)
+            handle = k32.CreateMutexW(None, True, "Local\\UndermindDesktopSingleton")
+            if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+                if handle:
+                    k32.CloseHandle(handle)
+                return False
+            _singleton_handle = handle  # 持有句柄直到进程退出，防止锁被释放
+            return True
+        except Exception as e:
+            log("singleton mutex unavailable (%s), fallback to port probe" % e)
+            return None
+    try:
+        import fcntl
+        os.makedirs(DATA_DIR, exist_ok=True)
+        lock_path = os.path.join(DATA_DIR, "desktop.lock")
+        fh = open(lock_path, "w")
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _singleton_handle = fh
+        return True
+    except BlockingIOError:
+        return False
+    except Exception as e:
+        log("singleton flock unavailable (%s), fallback to port probe" % e)
+        return None
+
+
 def main():
     global _server, PORT, REDIRECT_URI, _icon
     log("desktop manager starting (tray mode)...")
-    # 单实例保护：若已有实例在跑，直接唤起它的设置页并退出。
-    for p in range(8800, 8810):
-        try:
-            r = urllib.request.urlopen("http://127.0.0.1:%d/status" % p, timeout=1)
-            if r.status == 200:
-                log("existing instance on port %d, exit" % p)
-                sys.exit(0)
-        except Exception:
-            pass
+    # 单实例保护：原子锁优先；锁机制不可用时回退端口探测。
+    sole = acquire_singleton()
+    if sole is False:
+        log("another instance already running, exit silently")
+        sys.exit(0)
+    if sole is None:
+        for p in range(8800, 8810):
+            try:
+                r = urllib.request.urlopen("http://127.0.0.1:%d/status" % p, timeout=1)
+                if r.status == 200:
+                    log("existing instance on port %d, exit" % p)
+                    sys.exit(0)
+            except Exception:
+                pass
     # 绑端口（处理 OAuth 回调 + 设置页）
     _server = None
     for p in range(PORT, PORT + 10):
