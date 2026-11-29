@@ -1,0 +1,7 @@
+#!/bin/sh
+# Undermind MCP stdio proxy launcher (Ubuntu/Debian .deb install).
+# Credentials and logs are stored per-user so the read-only /usr/lib tree
+# never needs write access.
+export UNDERMIND_DATA_DIR="${UNDERMIND_DATA_DIR:-$HOME/.config/undermind-proxy}"
+mkdir -p "$UNDERMIND_DATA_DIR"
+exec /usr/bin/python3 /usr/lib/undermind-proxy/mcp_proxy.py "$@"

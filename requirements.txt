@@ -1,0 +1,5 @@
+# Only needed by the desktop manager / auto-reauth helper.
+# The stdio MCP proxy (mcp_proxy.py) is pure standard library, zero dependencies.
+websocket-client>=1.6
+Pillow>=9.0
+pystray>=0.19

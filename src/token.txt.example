@@ -1,0 +1,45 @@
+=====================================================================
+ UNDERMIND MCP — 本地 OAuth 代理 使用说明
+=====================================================================
+本代理已不再需要你手动填 token。它自己跑 OAuth 授权码流（PKCE），
+WorkBuddy 只通过 stdio 连本地进程，绕开 WorkBuddy 强制要求 DCR 的限制。
+
+为什么必须这样：
+  WorkBuddy 内置 OAuth 客户端要求 undermind 授权服务器支持
+  动态客户端注册(DCR)，但 api.undermind.ai 不支持 -> WorkBuddy
+  直连报 "Incompatible auth server: does not support dynamic client
+  registration"。本代理替你完成 OAuth，WorkBuddy 完全不碰 OAuth。
+
+你需要做的（首次 / token 失效时）：
+
+  1. 在 WorkBuddy 里【重连 / 启用】undermind。
+     这会启动本代理，进入等待浏览器授权的状态。
+
+  2. 打开 undermind-proxy/proxy.log，找到形如下面的行，
+     把里面的 URL 复制到浏览器打开：
+
+        Open this URL in your BROWSER (must be logged into undermind.ai):
+        https://api.undermind.ai/o/authorize/?response_type=code&...
+
+     （代理启动后也会把这个 URL 打到 stderr，可在任务日志里看到）
+
+  3. 浏览器里用你的 undermind.ai 账号登录并批准授权。
+     undermind 会跳转回 http://127.0.0.1:8123/callback，
+     代理自动用授权码换 token，缓存到 token.json。
+
+  4. 回到 WorkBuddy，【再次重连 undermind】。
+     因为第 1 步可能因授权未完成而超时显示失败，
+     但 token 已缓存，这次会立即连上并枚举到 undermind 的工具。
+
+之后 token 会在 token.json 中缓存；过期时代理自动用 refresh_token 续期，
+无需重复授权。
+
+-------------------------------------------------------------
+排错：
+  - callback 页面显示 "redirect_uri mismatch" 类错误：
+    说明 undermind 不允许本地回调地址。此时本地代理方案不可行，
+    只能改用 undermind 官方支持的客户端（ChatGPT/Claude/Codex），
+    或发邮件 support@undermind.ai 申请支持 WorkBuddy。
+  - 代理未输出授权 URL：检查 undermind-proxy/proxy.log 是否有报错。
+  - 想强制重新授权：删除 undermind-proxy/token.json 后重连。
+=====================================================================

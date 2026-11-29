@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.log
+token.json
+oauth_session.json
+browser_profile/
+*.exe
+dist/
+linux/build-root/
+windows/build-root/
+.DS_Store

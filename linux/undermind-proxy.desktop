@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Undermind Desktop
+Comment=Undermind MCP token manager
+Exec=/usr/bin/undermind-desktop
+Icon=undermind-proxy
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-GNOME-Autostart-enabled=true

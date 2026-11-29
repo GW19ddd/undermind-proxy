@@ -1,0 +1,17 @@
+Package: undermind-proxy
+Version: 1.0.0
+Section: utils
+Priority: optional
+Architecture: amd64
+Depends: python3 (>= 3.8), python3-pil, python3-websocket
+Recommends: python3-gi, gir1.2-appindicator3-0.1, libappindicator3-1
+Maintainer: GW19ddd <gw19ddd@users.noreply.github.com>
+Homepage: https://github.com/GW19ddd/undermind-proxy
+Description: Undermind MCP local proxy and token manager
+ A local stdio-to-streamable-HTTP MCP proxy for undermind.ai that bypasses
+ WorkBuddy's Dynamic Client Registration requirement by running its own
+ OAuth2 authorization-code (PKCE) flow with the pre-registered "codex"
+ client id. Includes a desktop helper that keeps the OAuth token refreshed
+ and can fully re-authorize via a persistent Chromium/Edge profile.
+ Works with WorkBuddy, CodeBuddy, Claude, Codex, VS Code and any MCP client
+ that supports stdio servers.

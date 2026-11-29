@@ -1,0 +1,5 @@
+#!/bin/sh
+# Undermind desktop token manager launcher (Ubuntu/Debian .deb install).
+export UNDERMIND_DATA_DIR="${UNDERMIND_DATA_DIR:-$HOME/.config/undermind-proxy}"
+mkdir -p "$UNDERMIND_DATA_DIR"
+exec /usr/bin/python3 /usr/lib/undermind-proxy/undermind_desktop.py "$@"
