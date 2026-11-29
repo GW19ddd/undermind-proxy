@@ -1,0 +1,4 @@
+# Keep shell scripts, Python sources and package metadata LF on every platform.
+* text=auto eol=lf
+# Windows batch files need CRLF.
+*.bat text eol=crlf
