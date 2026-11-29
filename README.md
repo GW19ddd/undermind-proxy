@@ -22,7 +22,7 @@ Both components share one `token.json`. Only the stdio proxy is required at runt
 ### Ubuntu / Debian (amd64)
 
 ```bash
-sudo dpkg -i undermind-proxy_1.0.0_amd64.deb
+sudo dpkg -i undermind-proxy_1.0.1_amd64.deb
 sudo apt-get install -f          # resolves any missing dependencies
 ```
 
@@ -35,7 +35,9 @@ Installed files:
 | `/usr/lib/undermind-proxy/` | Python sources and logo |
 | `~/.config/undermind-proxy/` | `token.json`, logs, browser profile (per user) |
 
-Launch the manager with `undermind-desktop` (or from the applications menu). If a system tray is unavailable it falls back to a local Web UI at `http://127.0.0.1:8800/`.
+Launch the manager with `undermind-desktop` (or from the applications menu). It sits in the **system tray** as a small icon; closing the management page does **not** quit it — right-click the tray icon and choose "退出" to quit.
+
+On GNOME the AppIndicator extension is required for the tray icon to appear; the package enables it automatically at install time if available. On XFCE/KDE the tray icon works out of the box. If no tray is available at all (e.g. headless), it falls back to a local Web UI at `http://127.0.0.1:8800/` and keeps running in the background.
 
 ### Windows (x86-64)
 
