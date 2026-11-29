@@ -119,8 +119,6 @@ The access token expires in ~1 hour and is refreshed automatically. The refresh 
 ## Build from source
 
 ```bash
-# Ubuntu amd64 .deb (needs dpkg-deb)
-bash linux/build-deb.sh
 
 # Windows exe zip
 python windows/build_zip.py
