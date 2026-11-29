@@ -1,5 +1,51 @@
 #!/bin/sh
 # Undermind desktop token manager launcher (Ubuntu/Debian .deb install).
+# Snap-launched apps (e.g. VS Code) export GTK/GIO paths under /snap/code/... .
+# Mixing those with the system Python's GTK stack crashes libappindicator, so
+# clean the environment before starting the tray/UI.
+
+_strip_snap_paths() {
+    _input=$1
+    _result=
+    _ifs=$IFS
+    IFS=:
+    for _part in $_input; do
+        case "$_part" in
+            *"/snap/"*) ;;
+            *)
+                if [ -z "$_result" ]; then
+                    _result=$_part
+                else
+                    _result=$_result:$_part
+                fi
+                ;;
+        esac
+    done
+    IFS=$_ifs
+    printf '%s\n' "$_result"
+}
+
+for _v in GIO_MODULE_DIR GIO_EXTRA_MODULES GDK_PIXBUF_MODULE_FILE \
+          GDK_PIXBUF_MODULEDIR GTK_PATH GTK_EXE_PREFIX GTK_IM_MODULE_FILE \
+          GSETTINGS_SCHEMA_DIR LOCPATH LD_PRELOAD SNAP \
+          GIO_LAUNCHED_DESKTOP_FILE GIO_LAUNCHED_DESKTOP_FILE_PID; do
+    unset "$_v"
+done
+for _v in $(env | sed -n 's/^\(SNAP_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    unset "$_v"
+done
+
+for _v in LD_LIBRARY_PATH XDG_DATA_DIRS XDG_CONFIG_DIRS PYTHONPATH; do
+    eval "_input=\${$_v-}"
+    _clean=$(_strip_snap_paths "$_input")
+    if [ -n "$_clean" ]; then
+        export "$_v=$_clean"
+    else
+        unset "$_v"
+    fi
+done
+unset _v _input _clean _ifs _part _result
+
 export UNDERMIND_DATA_DIR="${UNDERMIND_DATA_DIR:-$HOME/.config/undermind-proxy}"
 mkdir -p "$UNDERMIND_DATA_DIR"
 exec /usr/bin/python3 /usr/lib/undermind-proxy/undermind_desktop.py "$@"

@@ -35,6 +35,47 @@ import urllib.error
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+
+def _sanitize_desktop_env():
+    """Drop Snap-injected GTK/GIO overrides inherited from GUI launchers.
+
+    VS Code (snap) exports GTK/GIO paths pointing into /snap/code/... . When the
+    system Python loads pystray/libappindicator with those paths, it mixes Snap
+    and system libstdc++/libpthread and dies with a symbol lookup error before
+    any tray icon or UI can appear.
+    """
+    exact_keys = (
+        "GIO_MODULE_DIR", "GIO_EXTRA_MODULES", "GDK_PIXBUF_MODULE_FILE",
+        "GDK_PIXBUF_MODULEDIR", "GTK_PATH", "GTK_EXE_PREFIX",
+        "GTK_IM_MODULE_FILE", "GSETTINGS_SCHEMA_DIR", "LOCPATH",
+    )
+    for key in exact_keys:
+        value = os.environ.get(key)
+        if value is not None and "/snap/" in value:
+            os.environ.pop(key, None)
+
+    for key in tuple(os.environ):
+        if key.startswith("SNAP_") or key.startswith("GIO_LAUNCHED_DESKTOP_FILE"):
+            os.environ.pop(key, None)
+    os.environ.pop("SNAP", None)
+
+    for key in ("LD_LIBRARY_PATH", "LD_PRELOAD", "XDG_DATA_DIRS",
+                "XDG_CONFIG_DIRS", "PYTHONPATH"):
+        value = os.environ.get(key)
+        if not value:
+            continue
+        parts = value.split(os.pathsep)
+        if not any("/snap/" in part for part in parts):
+            continue
+        kept = [part for part in parts if "/snap/" not in part]
+        if kept:
+            os.environ[key] = os.pathsep.join(kept)
+        else:
+            os.environ.pop(key, None)
+
+
+_sanitize_desktop_env()
+
 # auto_reauth 依赖 websocket-client；缺失时不应导致管理器无法启动。
 try:
     import auto_reauth
@@ -304,8 +345,9 @@ def set_autostart(enable):
             content = (
                 "[Desktop Entry]\nType=Application\nName=Undermind Desktop\n"
                 "Comment=Undermind MCP token manager\n"
-                "Exec=/usr/bin/undermind-desktop\nTerminal=false\n"
+                "Exec=/usr/bin/python3 \"%s\"\nTerminal=false\n"
                 "Categories=Utility;\nX-GNOME-Autostart-enabled=true\n"
+                % EXE_PATH
             )
             with open(entry, "w", encoding="utf-8") as f:
                 f.write(content)
@@ -400,8 +442,13 @@ def _exit(icon=None, item=None):
 
 
 def build_tray():
-    import pystray
-    from pystray import Menu, MenuItem as MI
+    try:
+        import pystray
+        from pystray import Menu, MenuItem as MI
+    except ImportError as e:
+        raise ImportError(
+            "pystray not installed (%s). Install with: pip install pystray" % e
+        )
 
     menu = Menu(
         MI(lambda item: status_text(), action=None, enabled=False),
@@ -636,9 +683,11 @@ def main():
         _icon.run()
     except Exception as e:
         log("tray unavailable (%s), falling back to web UI mode" % e)
-        log("  Linux tray needs: sudo apt install gir1.2-appindicator3-0.1 libappindicator3-1")
-        log("  GNOME also needs: sudo apt install gnome-shell-extension-appindicator")
-        log("  Program keeps running in background (http://127.0.0.1:%d); closing this page will NOT stop it." % PORT)
+        sys.stderr.write("WARNING: tray icon unavailable (%s).\n" % e)
+        sys.stderr.write("  Linux tray needs: pip install pystray\n")
+        sys.stderr.write("  GNOME also needs: sudo apt install gnome-shell-extension-appindicator\n")
+        sys.stderr.write("  Program keeps running in background (http://127.0.0.1:%d); closing this page will NOT stop it.\n" % PORT)
+        sys.stderr.flush()
         try:
             webbrowser.open("http://127.0.0.1:%d/" % PORT)
         except Exception:

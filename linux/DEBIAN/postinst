@@ -2,13 +2,25 @@
 set -e
 chmod 755 /usr/bin/undermind-mcp /usr/bin/undermind-desktop
 
+# pystray 没有官方 apt 包，通过 pip 安装到系统 site-packages。
+# PIL/websocket/xlib/gi 等已通过 control Depends 声明，这里只补 pystray。
+if ! /usr/bin/python3 -c "import pystray" 2>/dev/null; then
+    echo "Installing pystray via pip (no apt package available)..." >&2
+    /usr/bin/python3 -m pip install --disable-pip-version-check --no-input pystray >/dev/null 2>&1 \
+        || echo "WARNING: failed to install pystray; tray icon will be unavailable." >&2
+fi
+
 # GNOME 默认不显示 AppIndicator 托盘图标：尝试启用扩展；XFCE/KDE 原生支持无需处理。
 if command -v gnome-extensions >/dev/null 2>&1; then
-    ext="appindicatorsupport@rgcjonas.gmail.com"
-    if gnome-extensions list 2>/dev/null | grep -q "$ext"; then
-        gnome-extensions enable "$ext" 2>/dev/null || true
-        echo "Enabled GNOME AppIndicator extension for tray icon." >&2
-    else
+    enabled=0
+    for ext in appindicatorsupport@rgcjonas.gmail.com ubuntu-appindicators@ubuntu.com; do
+        if gnome-extensions list 2>/dev/null | grep -q "$ext"; then
+            gnome-extensions enable "$ext" 2>/dev/null || true
+            echo "Enabled GNOME AppIndicator extension: $ext" >&2
+            enabled=1
+        fi
+    done
+    if [ "$enabled" -eq 0 ]; then
         echo "NOTE: GNOME tray icon needs: sudo apt install gnome-shell-extension-appindicator" >&2
     fi
 fi
